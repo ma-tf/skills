@@ -11,4 +11,4 @@ npx skills add ma-tf/skills
 | Name | Description |
 |------|-------------|
 | commit-msg | Generate conventional commit messages from staged changes |
-| scrivener | Audit project documentation against the codebase |
+| scrivener | Audit project documentation against the codebase — flags stale content, gaps, contradictions, and quality issues. Works with any language or project structure. |
