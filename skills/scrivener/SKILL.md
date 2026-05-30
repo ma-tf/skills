@@ -5,81 +5,65 @@ description: Audit project documentation against the codebase, flagging stale co
 
 # Scrivener
 
-Audit project documentation against the codebase. Reads no source files
-directly — the agent supplies the truth from recent code work or an
-exploration phase. Produces a structured report of findings. Does not edit
-docs.
-
-Loaded automatically when code changes affect public API, architecture,
-user-facing behaviour, or domain terminology. Also loadable explicitly
-for standalone audits.
+Audit project documentation against the codebase. Agent supplies truth from
+recent code work or an exploration phase. Produces a structured report of
+findings. Does not edit docs.
 
 ## Workflow
 
-### Phase 0 — Explore (if needed)
+### Phase 0 — Explore (if standalone)
 
-If loaded as a standalone audit (no recent code changes in agent context),
-first establish current codebase truth:
+Launch explore subagent to return:
+- High-level packages/modules and their responsibilities
+- Exported public API (commands, flags, types, functions, interfaces)
+- Current state of documented features
+- Recent changes that may have outrun docs
 
-1. Launch an explore subagent to walk the codebase. Instruct it to return:
-   - High-level packages/modules and their responsibilities
-   - All exported public API (commands, flags, types, functions, interfaces)
-   - Current state of any documented features
-   - Any recent changes that may have outrun documentation
-2. Keep the result in context as the codebase truth for the checklist phase.
-
-If loaded post-implementation, skip exploration. The agent's existing
-knowledge of what it just changed is the truth.
+Keep result as codebase truth. Post-implementation: skip — agent knows what
+it changed.
 
 ### Phase 1 — Discover docs
 
-Enumerate all documentation targets:
-
-List `docs/` at the repo root with the Read tool. Classify by path:
-
-- Each subdirectory under `docs/` is its own document category
-- Each file directly under `docs/` is a user-facing doc
-- Root `*.md` files (`README.md`, `CONTRIBUTING.md`) are user-facing docs
+List `docs/` at repo root + root `*.md` files. Each subdirectory = document
+category. Each file directly under `docs/` = user-facing doc. Root `*.md`
+files (README, CONTRIBUTING) = user-facing docs.
 
 ### Phase 2 — Audit
 
-Read each discovered doc file. For each, evaluate against the codebase truth
-across all 7 categories. Collect findings.
+Read each doc file. Evaluate against codebase truth across all 7 categories.
+Collect findings.
 
 ### Phase 3 — Report
 
-Write an inline structured report.
+Write inline structured report:
 
 ```markdown
 ## Scrivener Report
 
 ### STALE
 - README.md: lists a CLI flag that was removed
-- docs/config.md: default value differs from codebase
 
 ### GAP
 - README.md: new command not listed in usage section
-- docs/architecture.md: new module not documented
 
 ### CONFLICT
 - docs/setup.md and docs/install.md: describe different versions
-- docs/adr/0001-decision.md: implementation contradicts the decision
 
 ### AMBIGUOUS
 - docs/guide.md: "token" used for both auth and API keys
-- docs/reference.md: "client" means HTTP client in one place, SDK in another
 
 ### STRUCTURAL
 - docs/advanced.md: install instructions duplicated from docs/quickstart.md
-- README.md: contains design rationale better suited to an ADR
+- docs/quickstart.md: opens with advanced install from source before the one-liner
 
 ### POLISH
 - docs/guide.md: line 42 — "recieve" → "receive"
-- docs/reference.md: line 89 — broken link to #configuration
 
 ### UNWIELDY
 - docs/reference.md: 500+ lines covering API, config, and troubleshooting
 ```
+
+Omit empty categories.
 
 ---
 
@@ -87,174 +71,132 @@ Write an inline structured report.
 
 ### STALE
 
-A doc describes behaviour, API surface, architecture, or convention that no
-longer matches the codebase.
+Doc describes behaviour no longer matching the codebase.
 
 **Canonical form:** "Doc says X, code does Y."
 
-**Examples:** CLI flag was removed but doc references it; package was renamed
-but doc uses old name; default value changed in code but doc lists old
-default; program output shown in doc differs from actual output; state in a
-flow diagram no longer exists.
+**Examples:** Removed flag still referenced; renamed package uses old name.
 
-**How to detect:** For each doc, read every meaningful claim (flags,
-commands, defaults, package names, file names, state names, keybindings,
-protocols, schemas) and compare against codebase truth. Different truth =
-STALE.
+**How to detect:** Compare every meaningful claim (flags, defaults, names,
+keys) against codebase truth. Different truth = STALE.
 
-**Not STALE:** Content that is merely unclear or unhelpful — that is POLISH
-or AMBIGUOUS.
+**Not STALE:** Unclear content — that is POLISH or AMBIGUOUS.
 
 ---
 
 ### GAP
 
-A feature, concept, API element, or behaviour exists in the codebase but has
-no documentation coverage.
+Feature, concept, or behaviour exists in codebase but has no doc coverage.
 
 **Canonical form:** "Code has X but no doc mentions it."
 
-**Examples:** new CLI flag added but not listed in README usage; new package
-introduced but not described in architecture docs; new state added to a
-flow but flow docs omit it; new config option exists but isn't documented.
+**Examples:** New CLI flag undocumented; new package not in architecture doc.
 
 **How to detect:** Walk codebase truth elements (flags, packages, states,
-types, config keys) and check whether each appears in at least one relevant
-doc. Orphan element = GAP.
+types, config keys) and check each appears in ≥1 relevant doc.
 
-**Not GAP:** Missing docs for internal implementation details with no
-user-facing or architectural significance — those are intentionally
-undocumented surfaces.
+**Not GAP:** Internal impl details with no user-facing or architectural
+significance.
 
 ---
 
 ### CONFLICT
 
-Two or more documentation sources contradict each other, or a doc contradicts
-an architectural decision.
+Two docs contradict each other, or a doc contradicts an ADR.
 
 **Canonical form:** "Doc A says X, doc B says not-X."
 
-**Examples:** README says `--port` defaults to 8080, docs/config.md says
-9090; an ADR says parser must have zero UI dependencies, architecture doc
-describes it importing a UI package; glossary defines a term one way,
-another doc uses it differently.
+**Examples:** README says `--port` defaults 8080, docs/config says 9090.
 
-**How to detect:** Cross-reference statements across docs that describe the
-same thing. If two sources disagree on a factual statement, it is CONFLICT.
+**How to detect:** Cross-reference statements about the same thing across
+docs. Disagreement on factual statement = CONFLICT.
 
-**Not CONFLICT:** A doc describing something differently from how the agent
-would prefer it — the standard is internal consistency, not subjective
-quality.
+**Not CONFLICT:** Different from agent's preference — standard is internal
+consistency, not subjective quality.
 
 ---
 
 ### AMBIGUOUS
 
-A term is used inconsistently across documents, or language in a document
-could reasonably be interpreted in multiple ways.
+Term used inconsistently across docs, or language read multiple ways.
 
-**Canonical form:** "Term X means Y in one place and Z in another." / "It is
-unclear whether X includes Y."
+**Canonical form:** "Term X means Y in one doc, Z in another."
 
-**Examples:** "service" refers to a microservice in one doc and an OS
-daemon in another; "filter" means search filter in one place and access
-control filter in another; "client" could mean HTTP client or library user.
+**Examples:** "service" = microservice in one doc, OS daemon in another.
 
-**How to detect:** Track every domain term used across docs. If the same term
-appears in contexts implying different meanings, or a sentence parses in more
-than one way, it is AMBIGUOUS. If a glossary exists, use it as the canonical
-vocabulary source — flag terms used in docs but not defined there.
+**How to detect:** Track domain terms across docs. Same term in contexts
+implying different meanings = AMBIGUOUS. Use glossary if one exists.
 
-**Not AMBIGUOUS:** Incorrect content (that is STALE). Vague but harmless
-language ("various options") — only flag when ambiguity could lead to
-misunderstanding.
+**Not AMBIGUOUS:** Incorrect content (STALE). Vague but harmless language.
 
 ---
 
 ### STRUCTURAL
 
-Content lives in the wrong document, or the same content is maintained in
-multiple places creating drift risk.
+Content in wrong file or at wrong depth for its audience — two subtypes:
 
-**Canonical form:** "X belongs in Y, not Z." / "X is duplicated in Y and Z
-but should be authored once."
+**Cross-doc:** "X belongs in Y, not Z." / "X duplicated in Y and Z."
+**Progressive disclosure:** Common path buried under edge-case details.
+All info at one depth, serving no audience well.
 
-**Examples:** Implementation rationale embedded in a user-facing doc; config
-reference duplicated in README and a dedicated config doc with different
-values; installation steps in both README and a contributing guide.
+**Examples:** Install steps in README and CONTRIBUTING; quickstart opens with
+advanced install before the one-liner; config reference mixes 5 common keys
+with 30 rarely-changed ones.
 
-**How to detect:** Scan for cross-doc duplication — the same information
-appearing in two or more files. Scan for content mismatched to doc purpose —
-user-facing doc containing design rationale, decision doc containing
-implementation details, glossary containing procedural instructions.
+**How to detect:** Scan for cross-doc duplication and content mismatched to
+doc purpose. For progressive disclosure: identify primary audience + common
+task, check that common path appears first within ≤3 paragraphs. Check
+whether advanced content is separated (subsections, collapsible sections,
+sibling pages) rather than inline.
 
-**Not STRUCTURAL:** Closely related content in neighbouring files that
-naturally overlap — only flag when boundary is clearly wrong or duplication
-provably creates drift.
+**Not STRUCTURAL:** Short single-purpose docs with no layering need. UNWIELDY
+= too large to find anything; STRUCTURAL = wrong position regardless of
+length.
 
 ---
 
 ### POLISH
 
-Surface-level quality issues: spelling mistakes, grammar errors, broken
-formatting, markdown lint failures, broken links, inconsistent heading
-styles.
+Surface-level quality issues.
 
 **Canonical form:** "File:line — specific issue."
 
-**Examples:** misspelled word; broken internal anchor link; mixed heading
-levels; fenced code block without language specifier; trailing whitespace;
-inconsistent list style.
+**Examples:** Misspelled word; broken anchor link; missing language on
+codeblock; trailing whitespace.
 
-**How to detect:** Probe for `markdownlint` and `aspell`/`hunspell` on the
-system. If available, run them against doc files. If not, review manually:
-check links resolve within the repo, check spelling, check heading structure
-is consistent.
+**How to detect:** Run `markdownlint` and `aspell`/`hunspell` if available.
+Otherwise review manually.
 
-**Not POLISH:** Content errors — those are STALE, GAP, or CONFLICT. POLISH is
-about presentation quality, not correctness.
+**Not POLISH:** Content errors — those are STALE, GAP, or CONFLICT.
 
 ---
 
 ### UNWIELDY
 
-A document has grown too large, too dense, or too mixed in purpose to be
-useful.
+Doc too large, too dense, or too mixed in purpose to be useful.
 
 **Canonical form:** "X.md covers Y distinct concerns over N lines."
 
-**Examples:** A glossary that exceeds 500 lines and mixes term definitions
-with implementation notes; README that contains all documentation (install,
-usage, API, architecture, contributing) instead of linking to sub-docs; a
-single decision doc covering multiple unrelated topics; a prose-heavy doc
-that would benefit from a diagram.
+**Examples:** 500+ line glossary mixing definitions with impl notes; README
+containing all docs (install, usage, API, contributing) instead of linking
+to sub-docs.
 
-**How to detect:** Any doc over ~500 lines of prose should be examined for
-splitting. Any doc that covers more than one distinct audience (user +
-contributor + architect) should be examined for per-audience decomposition.
-Any doc where a reader would struggle to find a specific piece of information
-is UNWIELDY.
+**How to detect:** Examine any doc over ~500 lines. Examine any doc covering
+>1 audience (user + contributor + architect) without per-audience
+decomposition.
 
-**Not UNWIELDY:** A naturally long but well-structured doc where each section
-serves one audience. Only flag when length actively harms findability or
-maintainability.
+**Not UNWIELDY:** Long but well-structured doc where each section serves one
+audience.
 
 ---
 
 ## General rules
 
-1. **One finding per line.** Each line must contain a file path and a
-   specific discrepancy. Do not combine findings into a single line.
-2. **Order findings by severity** within each category. STALE about a public
-   API or user-facing feature is higher priority than STALE about an internal
-   implementation detail.
-3. **Do not edit any file.** The scrivener's output is the report — nothing
-   more. The user decides what to do with the findings.
-4. **If a category has zero findings, omit it from the report.** Do not
-   include empty headers.
-5. **If every category has zero findings, report:** "No discrepancies found.
-   All documentation is accurate and current."
-6. **Verify first, report second.** Do not begin writing the report until all
-   docs have been read and evaluated against codebase truth. A partial report
-   that later gets corrected is confusing.
+1. **One finding per line.** Each line = file path + specific discrepancy.
+2. **Order by severity within category.** STALE about public API > STALE
+   about internal detail.
+3. **Do not edit any file.** Output is the report — nothing more.
+4. **Omit empty categories.**
+5. **If all categories empty:** "No discrepancies found."
+6. **Verify first, report second.** Do not start report until all docs read
+   and evaluated.
